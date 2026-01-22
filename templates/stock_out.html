@@ -1,0 +1,391 @@
+{% extends "base.html" %}
+
+{% block title %}Stock Out{% endblock %}
+
+{% block extra_css %}
+<style>
+    .stock-out-container {
+        max-width: 900px;
+        margin: 0 auto;
+    }
+    
+    .stock-out-header {
+        background: linear-gradient(135deg, #eb3941 0%, #f15e64 100%);
+        color: white;
+        padding: 2rem;
+        border-radius: 10px;
+        margin-bottom: 2rem;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+    
+    .stock-out-card {
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        padding: 2rem;
+    }
+    
+    .btn-remove-stock {
+        background: linear-gradient(135deg, #eb3941 0%, #f15e64 100%);
+        border: none;
+        color: white;
+    }
+    
+    .btn-remove-stock:hover {
+        background: linear-gradient(135deg, #f15e64 0%, #eb3941 100%);
+        color: white;
+    }
+    
+    .current-stock-badge {
+        background: #e3f2fd;
+        color: #1976d2;
+        padding: 0.5rem 1rem;
+        border-radius: 20px;
+        font-weight: bold;
+    }
+    
+    .new-stock-preview {
+        background: #ffebee;
+        color: #c62828;
+        padding: 0.5rem 1rem;
+        border-radius: 20px;
+        font-weight: bold;
+    }
+    
+    .reason-chip {
+        display: inline-block;
+        padding: 0.25rem 0.75rem;
+        border-radius: 15px;
+        font-size: 0.85rem;
+        margin: 0.25rem;
+        cursor: pointer;
+        border: 2px solid #ddd;
+        transition: all 0.2s;
+    }
+    
+    .reason-chip:hover {
+        border-color: #eb3941;
+        background: #fff5f5;
+    }
+    
+    .reason-chip.active {
+        background: #eb3941;
+        color: white;
+        border-color: #eb3941;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="stock-out-container">
+    <div class="stock-out-header">
+        <h2><i class="fas fa-box-open"></i> Stock Out</h2>
+        <p class="mb-0">Remove stock for damaged, expired, or wasted items</p>
+    </div>
+
+    <div class="stock-out-card">
+        <form id="stockOutForm">
+            <div class="mb-4">
+                <label for="productSelect" class="form-label">
+                    <i class="fas fa-cube"></i> Select Product *
+                </label>
+                <select id="productSelect" class="form-select" required onchange="updateStockInfo()">
+                    <option value="">-- Select a product --</option>
+                    {% for product in products %}
+                    <option value="{{ product.ProductID }}" 
+                            data-name="{{ product.Name }}"
+                            data-stock="{{ product.StockQuantity }}"
+                            data-sku="{{ product.SKU }}">
+                        {{ product.Name }} ({{ product.SKU }}) - Current Stock: {{ product.StockQuantity }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div id="stockInfo" style="display: none;">
+                <div class="row mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label">Current Stock</label>
+                        <div class="current-stock-badge" id="currentStock">0</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Stock After Removal</label>
+                        <div class="new-stock-preview" id="newStock">0</div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label for="quantityInput" class="form-label">
+                        <i class="fas fa-minus-circle"></i> Quantity to Remove *
+                    </label>
+                    <input type="number" id="quantityInput" class="form-control" 
+                           min="1" value="1" required oninput="updateStockInfo()">
+                    <div class="form-text">Enter the number of units to remove from stock</div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label">
+                        <i class="fas fa-clipboard-list"></i> Reason for Stock Out *
+                    </label>
+                    <div class="mb-2">
+                        <span class="reason-chip" onclick="selectReason(this, 'Damaged')">
+                            <i class="fas fa-hammer"></i> Damaged
+                        </span>
+                        <span class="reason-chip" onclick="selectReason(this, 'Expired')">
+                            <i class="fas fa-calendar-times"></i> Expired
+                        </span>
+                        <span class="reason-chip" onclick="selectReason(this, 'Waste')">
+                            <i class="fas fa-trash-alt"></i> Waste
+                        </span>
+                        <span class="reason-chip" onclick="selectReason(this, 'Lost')">
+                            <i class="fas fa-question-circle"></i> Lost
+                        </span>
+                        <span class="reason-chip" onclick="selectReason(this, 'Return to Supplier')">
+                            <i class="fas fa-undo"></i> Return to Supplier
+                        </span>
+                        <span class="reason-chip" onclick="selectReason(this, 'Other')">
+                            <i class="fas fa-ellipsis-h"></i> Other
+                        </span>
+                    </div>
+                    <input type="hidden" id="reasonInput" required>
+                    <div class="invalid-feedback">Please select a reason</div>
+                </div>
+
+                <div class="mb-4">
+                    <label for="notesInput" class="form-label">
+                        <i class="fas fa-sticky-note"></i> Additional Notes (Optional)
+                    </label>
+                    <textarea id="notesInput" class="form-control" rows="3" 
+                              placeholder="E.g., Batch number, detailed explanation..."></textarea>
+                </div>
+
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    <strong>Warning:</strong> This action will permanently reduce stock quantity. Make sure the reason is accurate.
+                </div>
+
+                <button type="submit" class="btn btn-remove-stock btn-lg w-100">
+                    <i class="fas fa-check"></i> Remove Stock
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Recent Stock Out History -->
+    <div class="stock-out-card mt-4">
+        <h4><i class="fas fa-history"></i> Recent Stock Out Transactions</h4>
+        <div class="table-responsive mt-3">
+            <table class="table table-hover" id="historyTable">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date</th>
+                        <th>Product</th>
+                        <th>Quantity</th>
+                        <th>Stock Change</th>
+                        <th>Reason</th>
+                        <th>User</th>
+                    </tr>
+                </thead>
+                <tbody id="historyList">
+                    <tr>
+                        <td colspan="6" class="text-center text-muted">Loading...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Success Modal -->
+<div class="modal fade" id="successModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title"><i class="fas fa-check-circle"></i> Stock Removed Successfully!</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center">
+                <i class="fas fa-check-circle text-danger" style="font-size: 4rem;"></i>
+                <h4 class="mt-3" id="modalProductName">Product Updated</h4>
+                <p class="text-muted mt-3">
+                    <span id="modalQuantity">0</span> units removed from stock
+                </p>
+                <p class="mb-1"><strong>Reason:</strong> <span id="modalReason">-</span></p>
+                <div class="row mt-3">
+                    <div class="col-6">
+                        <small class="text-muted">Previous Stock</small>
+                        <h5 id="modalOldStock">0</h5>
+                    </div>
+                    <div class="col-6">
+                        <small class="text-muted">New Stock</small>
+                        <h5 class="text-danger" id="modalNewStock">0</h5>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" onclick="resetForm()">Remove More Stock</button>
+                <button type="button" class="btn btn-secondary" onclick="window.location.href='{{ url_for('products') }}'">View Products</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let selectedReason = '';
+
+function selectReason(element, reason) {
+    // Remove active class from all chips
+    document.querySelectorAll('.reason-chip').forEach(chip => {
+        chip.classList.remove('active');
+    });
+    
+    // Add active class to selected chip
+    element.classList.add('active');
+    selectedReason = reason;
+    document.getElementById('reasonInput').value = reason;
+}
+
+function updateStockInfo() {
+    const select = document.getElementById('productSelect');
+    const quantityInput = document.getElementById('quantityInput');
+    const stockInfo = document.getElementById('stockInfo');
+    
+    if (select.value) {
+        const option = select.options[select.selectedIndex];
+        const currentStock = parseInt(option.dataset.stock);
+        const quantity = parseInt(quantityInput.value) || 0;
+        const newStock = Math.max(0, currentStock - quantity);
+        
+        document.getElementById('currentStock').textContent = currentStock;
+        document.getElementById('newStock').textContent = newStock;
+        stockInfo.style.display = 'block';
+        
+        // Validate quantity doesn't exceed stock
+        if (quantity > currentStock) {
+            quantityInput.classList.add('is-invalid');
+            quantityInput.setCustomValidity('Quantity exceeds available stock');
+        } else {
+            quantityInput.classList.remove('is-invalid');
+            quantityInput.setCustomValidity('');
+        }
+    } else {
+        stockInfo.style.display = 'none';
+    }
+}
+
+// Load transaction history
+async function loadHistory() {
+    try {
+        const response = await fetch('/api/stock/transactions?type=Stock Out&limit=20');
+        const data = await response.json();
+        
+        const tbody = document.getElementById('historyList');
+        
+        if (data.success && data.transactions.length > 0) {
+            tbody.innerHTML = data.transactions.map(t => `
+                <tr>
+                    <td><small>${new Date(t.TransactionDate).toLocaleString()}</small></td>
+                    <td><strong>${t.ProductName}</strong><br><small class="text-muted">${t.SKU}</small></td>
+                    <td><span class="badge bg-danger">-${t.Quantity}</span></td>
+                    <td>${t.PreviousStock} → ${t.NewStock}</td>
+                    <td><span class="badge bg-warning text-dark">${t.Reason}</span></td>
+                    <td><small>${t.Username}</small></td>
+                </tr>
+            `).join('');
+        } else {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No recent transactions</td></tr>';
+        }
+    } catch (error) {
+        console.error('Error loading history:', error);
+        document.getElementById('historyList').innerHTML = '<tr><td colspan="6" class="text-center text-danger">Error loading transactions</td></tr>';
+    }
+}
+
+// Load history on page load
+document.addEventListener('DOMContentLoaded', loadHistory);
+
+document.getElementById('stockOutForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const select = document.getElementById('productSelect');
+    const quantity = parseInt(document.getElementById('quantityInput').value);
+    const reason = document.getElementById('reasonInput').value;
+    const notes = document.getElementById('notesInput').value;
+    
+    if (!select.value) {
+        alert('Please select a product');
+        return;
+    }
+    
+    if (!reason) {
+        alert('Please select a reason for stock removal');
+        return;
+    }
+    
+    const option = select.options[select.selectedIndex];
+    const productId = parseInt(select.value);
+    const productName = option.dataset.name;
+    const currentStock = parseInt(option.dataset.stock);
+    
+    if (quantity > currentStock) {
+        alert(`Cannot remove more than available stock (${currentStock})`);
+        return;
+    }
+    
+    const submitBtn = this.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+    
+    try {
+        const response = await fetch('/api/stock/remove', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                product_id: productId,
+                quantity: quantity,
+                reason: reason,
+                notes: notes
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            // Update modal with details
+            document.getElementById('modalProductName').textContent = productName;
+            document.getElementById('modalQuantity').textContent = quantity;
+            document.getElementById('modalReason').textContent = reason;
+            document.getElementById('modalOldStock').textContent = currentStock;
+            document.getElementById('modalNewStock').textContent = currentStock - quantity;
+            
+            // Show success modal
+            const modal = new bootstrap.Modal(document.getElementById('successModal'));
+            modal.show();
+            
+        } else {
+            alert('Error: ' + result.message);
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-check"></i> Remove Stock';
+        }
+    } catch (error) {
+        alert('Error removing stock: ' + error.message);
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fas fa-check"></i> Remove Stock';
+    }
+});
+
+function resetForm() {
+    document.getElementById('stockOutForm').reset();
+    document.getElementById('stockInfo').style.display = 'none';
+    document.querySelectorAll('.reason-chip').forEach(chip => {
+        chip.classList.remove('active');
+    });
+    selectedReason = '';
+    const modal = bootstrap.Modal.getInstance(document.getElementById('successModal'));
+    modal.hide();
+    location.reload();
+}
+</script>
+{% endblock %}

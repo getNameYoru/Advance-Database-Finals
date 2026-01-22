@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+
+{% block title %}User Management - Grocery Inventory System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="user-management-header">
+        <h1><i class="fas fa-users-cog"></i> User Management</h1>
+        <div>
+            <span class="admin-only-badge">Admin Only</span>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="user-info-alert">
+            <i class="fas fa-info-circle"></i>
+            <div class="alert-content">
+                <strong>Note:</strong> Only administrators can manage user roles. All new registrations are automatically assigned the <strong>Staff</strong> role. 
+                You can promote staff members to admin or demote admins to staff from this page.
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="table-container">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>User ID</th>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Created At</th>
+                        <th class="text-center">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if users %}
+                        {% for user in users %}
+                        <tr class="user-table-row">
+                            <td><span class="user-table-id">#{{ user.UserID }}</span></td>
+                            <td>
+                                <div class="user-table-username">
+                                    <i class="fas fa-user"></i>
+                                    <span>{{ user.Username }}</span>
+                                </div>
+                            </td>
+                            <td>{{ user.Email }}</td>
+                            <td>
+                                {% if user.Role == 'admin' %}
+                                    <span class="badge bg-danger user-role-badge">
+                                        <i class="fas fa-shield-alt"></i>Admin
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-info user-role-badge">
+                                        <i class="fas fa-user-tie"></i>Staff
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if user.IsActive %}
+                                    <span class="badge user-status-active">
+                                        <i class="fas fa-check-circle"></i>Active
+                                    </span>
+                                {% else %}
+                                    <span class="badge user-status-inactive">
+                                        <i class="fas fa-times-circle"></i>Inactive
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td>{{ user.CreatedAt.strftime('%Y-%m-%d %H:%M') if user.CreatedAt else 'N/A' }}</td>
+                            <td>
+                                <div class="user-action-buttons">
+                                    {% if user.Role == 'staff' %}
+                                        <button class="btn btn-promote" 
+                                                onclick="promoteUser({{ user.UserID }}, '{{ user.Username }}')"
+                                                title="Promote to Admin">
+                                            <i class="fas fa-arrow-up"></i>Promote to Admin
+                                        </button>
+                                    {% elif user.Role == 'admin' %}
+                                        <button class="btn btn-demote" 
+                                                onclick="demoteUser({{ user.UserID }}, '{{ user.Username }}')"
+                                                title="Demote to Staff">
+                                            <i class="fas fa-arrow-down"></i>Demote to Staff
+                                        </button>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="7" class="text-center text-muted">No users found</td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="row mt-4">
+    <div class="col-md-6 mb-4">
+        <div class="user-stats-card">
+            <h5><i class="fas fa-chart-pie"></i>Role Distribution</h5>
+            <div class="user-stats-item">
+                <span class="user-stats-label">
+                    <i class="fas fa-shield-alt text-danger"></i>Admins:
+                </span>
+                <strong class="user-stats-value text-danger">{{ users|selectattr('Role', 'equalto', 'admin')|list|length }}</strong>
+            </div>
+            <div class="user-stats-item">
+                <span class="user-stats-label">
+                    <i class="fas fa-user-tie text-info"></i>Staff:
+                </span>
+                <strong class="user-stats-value text-info">{{ users|selectattr('Role', 'equalto', 'staff')|list|length }}</strong>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 mb-4">
+        <div class="user-stats-card">
+            <h5><i class="fas fa-info-circle"></i>System Information</h5>
+            <div class="user-stats-item">
+                <span class="user-stats-label"><strong>Total Users:</strong></span>
+                <span class="user-stats-value">{{ users|length }}</span>
+            </div>
+            <div class="user-stats-item">
+                <span class="user-stats-label"><strong>Active Users:</strong></span>
+                <span class="user-stats-value text-success">{{ users|selectattr('IsActive', 'equalto', True)|list|length }}</span>
+            </div>
+            <div class="user-stats-item">
+                <span class="user-stats-label"><strong>Inactive Users:</strong></span>
+                <span class="user-stats-value text-secondary">{{ users|selectattr('IsActive', 'equalto', False)|list|length }}</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Notification Toast -->
+<div class="toast-container position-fixed top-0 end-0 p-3">
+    <div id="notificationToast" class="toast" role="alert">
+        <div class="toast-header" id="toastHeader">
+            <i class="fas fa-check-circle me-2"></i>
+            <strong class="me-auto" id="toastTitle">Success</strong>
+            <button type="button" class="btn-close" data-bs-dismiss="toast"></button>
+        </div>
+        <div class="toast-body" id="toastMessage">
+            Operation completed successfully
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function showNotification(title, message, type = 'success') {
+        const toast = document.getElementById('notificationToast');
+        const toastHeader = document.getElementById('toastHeader');
+        const toastTitle = document.getElementById('toastTitle');
+        const toastMessage = document.getElementById('toastMessage');
+        const toastIcon = toastHeader.querySelector('i');
+        
+        toastHeader.classList.remove('bg-success', 'bg-danger', 'bg-warning', 'text-white');
+        toastIcon.classList.remove('fa-check-circle', 'fa-exclamation-circle', 'fa-times-circle');
+        
+        if (type === 'success') {
+            toastHeader.classList.add('bg-success', 'text-white');
+            toastIcon.classList.add('fa-check-circle');
+        } else if (type === 'error') {
+            toastHeader.classList.add('bg-danger', 'text-white');
+            toastIcon.classList.add('fa-times-circle');
+        } else if (type === 'warning') {
+            toastHeader.classList.add('bg-warning');
+            toastIcon.classList.add('fa-exclamation-circle');
+        }
+        
+        toastTitle.textContent = title;
+        toastMessage.textContent = message;
+        
+        const bsToast = new bootstrap.Toast(toast);
+        bsToast.show();
+    }
+
+    async function promoteUser(userId, username) {
+        if (!confirm(`Are you sure you want to promote "${username}" to Admin?\n\nThis will grant full system access to this user.`)) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/users/promote/${userId}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showNotification('Success', result.message, 'success');
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                showNotification('Error', result.message, 'error');
+            }
+        } catch (error) {
+            showNotification('Error', 'Failed to promote user: ' + error.message, 'error');
+        }
+    }
+
+    async function demoteUser(userId, username) {
+        if (!confirm(`Are you sure you want to demote "${username}" to Staff?\n\nThis will remove admin privileges from this user.`)) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/users/demote/${userId}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showNotification('Success', result.message, 'success');
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                showNotification('Error', result.message, 'error');
+            }
+        } catch (error) {
+            showNotification('Error', 'Failed to demote user: ' + error.message, 'error');
+        }
+    }
+</script>
+{% endblock %}

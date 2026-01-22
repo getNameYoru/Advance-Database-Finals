@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Grocery Inventory System{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4"><i class="fas fa-tachometer-alt"></i> Dashboard</h1>
+    </div>
+</div>
+
+<!-- Summary Metrics -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card text-white bg-primary">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title text-uppercase">Inventory Value</h6>
+                        <h2 class="mb-0" id="totalRevenue">₱0.00</h2>
+                    </div>
+                    <div class="fs-1">
+                        <i class="fas fa-peso-sign"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-white bg-success">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title text-uppercase">Total Products</h6>
+                        <h2 class="mb-0" id="totalProducts">0</h2>
+                    </div>
+                    <div class="fs-1">
+                        <i class="fas fa-box"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-white bg-warning">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title text-uppercase">Low Stock Items</h6>
+                        <h2 class="mb-0" id="lowStockCount">0</h2>
+                    </div>
+                    <div class="fs-1">
+                        <i class="fas fa-exclamation-triangle"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart and Alerts Row -->
+<div class="row">
+    <!-- Stock Chart -->
+    <div class="col-lg-8 mb-4">
+        <div class="card">
+            <div class="card-header bg-dark text-white">
+                <h5 class="mb-0"><i class="fas fa-chart-bar"></i> Stock Levels by Category</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="stockChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Low Stock Alert -->
+    <div class="col-lg-4 mb-4">
+        <div class="card border-warning">
+            <div class="card-header bg-warning text-dark">
+                <h5 class="mb-0"><i class="fas fa-exclamation-triangle"></i> Low Stock Items</h5>
+            </div>
+            <div class="card-body" style="max-height: 300px; overflow-y: auto;">
+                {% if low_stock_items %}
+                    <ul class="list-group list-group-flush">
+                        {% for item in low_stock_items %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span>{{ item.ProductName }}</span>
+                            <span class="badge bg-warning text-dark">{{ item.StockQuantity }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted">No low stock items</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Expiring Soon Items -->
+<div class="row">
+    <div class="col-12">
+        <div class="card border-danger">
+            <div class="card-header bg-danger text-white">
+                <h5 class="mb-0"><i class="fas fa-clock"></i> Products Expiring Soon</h5>
+            </div>
+            <div class="card-body">
+                {% if expiring_soon_items %}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Product Name</th>
+                                    <th>Category</th>
+                                    <th>Expiry Date</th>
+                                    <th>Days Until Expiry</th>
+                                    <th>Stock Quantity</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in expiring_soon_items %}
+                                <tr>
+                                    <td>{{ item.ProductName }}</td>
+                                    <td>{{ item.CategoryName }}</td>
+                                    <td>{{ item.ExpiryDate }}</td>
+                                    <td>
+                                        <span class="badge {% if item.DaysUntilExpiry <= 7 %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                                            {{ item.DaysUntilExpiry }} days
+                                        </span>
+                                    </td>
+                                    <td>{{ item.StockQuantity }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-muted">No products expiring soon</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+<script>
+    // Fetch dashboard data and populate the chart and metrics
+    async function loadDashboardData() {
+        try {
+            const response = await fetch('/api/dashboard');
+            if (!response.ok) {
+                throw new Error('Failed to fetch dashboard data');
+            }
+            
+            const data = await response.json();
+            
+            // Update summary metrics
+            document.getElementById('totalRevenue').textContent = 
+                '₱' + (data.total_revenue || 0).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('totalProducts').textContent = 
+                data.total_products || 0;
+            document.getElementById('lowStockCount').textContent = 
+                data.low_stock_items || 0;
+            
+            // Create stock chart
+            if (data.stock_by_category && data.stock_by_category.length > 0) {
+                const ctx = document.getElementById('stockChart').getContext('2d');
+                
+                const labels = data.stock_by_category.map(item => item.category);
+                const stockData = data.stock_by_category.map(item => item.stock);
+                
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Stock Quantity',
+                            data: stockData,
+                            backgroundColor: [
+                                'rgba(54, 162, 235, 0.6)',
+                                'rgba(75, 192, 192, 0.6)',
+                                'rgba(255, 206, 86, 0.6)',
+                                'rgba(153, 102, 255, 0.6)',
+                                'rgba(255, 159, 64, 0.6)',
+                                'rgba(255, 99, 132, 0.6)'
+                            ],
+                            borderColor: [
+                                'rgba(54, 162, 235, 1)',
+                                'rgba(75, 192, 192, 1)',
+                                'rgba(255, 206, 86, 1)',
+                                'rgba(153, 102, 255, 1)',
+                                'rgba(255, 159, 64, 1)',
+                                'rgba(255, 99, 132, 1)'
+                            ],
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: true,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    stepSize: 10
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            title: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+            }
+        } catch (error) {
+            console.error('Error loading dashboard data:', error);
+            // Show error message to user
+            const alertDiv = document.createElement('div');
+            alertDiv.className = 'alert alert-danger alert-dismissible fade show';
+            alertDiv.innerHTML = `
+                Error loading dashboard data. Please try refreshing the page.
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+            document.querySelector('.container-fluid').insertBefore(
+                alertDiv, 
+                document.querySelector('.container-fluid').firstChild
+            );
+        }
+    }
+    
+    // Load data when page is ready
+    document.addEventListener('DOMContentLoaded', loadDashboardData);
+</script>
+{% endblock %}

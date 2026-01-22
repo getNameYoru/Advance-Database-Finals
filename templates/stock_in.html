@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+
+{% block title %}Stock In{% endblock %}
+
+{% block extra_css %}
+<style>
+    .stock-in-container {
+        max-width: 900px;
+        margin: 0 auto;
+    }
+    
+    .stock-in-header {
+        background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        color: white;
+        padding: 2rem;
+        border-radius: 10px;
+        margin-bottom: 2rem;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+    
+    .stock-in-card {
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        padding: 2rem;
+    }
+    
+    .btn-add-stock {
+        background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        border: none;
+        color: white;
+    }
+    
+    .btn-add-stock:hover {
+        background: linear-gradient(135deg, #38ef7d 0%, #11998e 100%);
+        color: white;
+    }
+    
+    .current-stock-badge {
+        background: #e3f2fd;
+        color: #1976d2;
+        padding: 0.5rem 1rem;
+        border-radius: 20px;
+        font-weight: bold;
+    }
+    
+    .new-stock-preview {
+        background: #f1f8e9;
+        color: #558b2f;
+        padding: 0.5rem 1rem;
+        border-radius: 20px;
+        font-weight: bold;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="stock-in-container">
+    <div class="stock-in-header">
+        <h2><i class="fas fa-box-open"></i> Stock In</h2>
+        <p class="mb-0">Add stock when new products arrive</p>
+    </div>
+
+    <div class="stock-in-card">
+        <form id="stockInForm">
+            <div class="mb-4">
+                <label for="productSelect" class="form-label">
+                    <i class="fas fa-cube"></i> Select Product *
+                </label>
+                <select id="productSelect" class="form-select" required onchange="updateStockInfo()">
+                    <option value="">-- Select a product --</option>
+                    {% for product in products %}
+                    <option value="{{ product.ProductID }}" 
+                            data-name="{{ product.Name }}"
+                            data-stock="{{ product.StockQuantity }}"
+                            data-sku="{{ product.SKU }}">
+                        {{ product.Name }} ({{ product.SKU }}) - Current Stock: {{ product.StockQuantity }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div id="stockInfo" style="display: none;">
+                <div class="row mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label">Current Stock</label>
+                        <div class="current-stock-badge" id="currentStock">0</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">New Stock (After Adding)</label>
+                        <div class="new-stock-preview" id="newStock">0</div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label for="quantityInput" class="form-label">
+                        <i class="fas fa-plus-circle"></i> Quantity to Add *
+                    </label>
+                    <input type="number" id="quantityInput" class="form-control" 
+                           min="1" value="1" required oninput="updateStockInfo()">
+                    <div class="form-text">Enter the number of units to add to stock</div>
+                </div>
+
+                <div class="mb-4">
+                    <label for="notesInput" class="form-label">
+                        <i class="fas fa-sticky-note"></i> Notes (Optional)
+                    </label>
+                    <textarea id="notesInput" class="form-control" rows="3" 
+                              placeholder="E.g., Supplier: Manila Foods Corp, Invoice #12345"></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-add-stock btn-lg w-100">
+                    <i class="fas fa-check"></i> Add Stock
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Recent Stock In History -->
+    <div class="stock-in-card mt-4">
+        <h4><i class="fas fa-history"></i> Recent Stock In Transactions</h4>
+        <div class="table-responsive mt-3">
+            <table class="table table-hover" id="historyTable">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date</th>
+                        <th>Product</th>
+                        <th>Quantity</th>
+                        <th>Stock Change</th>
+                        <th>User</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+                <tbody id="historyList">
+                    <tr>
+                        <td colspan="6" class="text-center text-muted">Loading...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Success Modal -->
+<div class="modal fade" id="successModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="fas fa-check-circle"></i> Stock Added Successfully!</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center">
+                <i class="fas fa-check-circle text-success" style="font-size: 4rem;"></i>
+                <h4 class="mt-3" id="modalProductName">Product Updated</h4>
+                <p class="text-muted mt-3">
+                    <span id="modalQuantity">0</span> units added to stock
+                </p>
+                <div class="row mt-3">
+                    <div class="col-6">
+                        <small class="text-muted">Previous Stock</small>
+                        <h5 id="modalOldStock">0</h5>
+                    </div>
+                    <div class="col-6">
+                        <small class="text-muted">New Stock</small>
+                        <h5 class="text-success" id="modalNewStock">0</h5>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" onclick="resetForm()">Add More Stock</button>
+                <button type="button" class="btn btn-secondary" onclick="window.location.href='{{ url_for('products') }}'">View Products</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function updateStockInfo() {
+    const select = document.getElementById('productSelect');
+    const quantityInput = document.getElementById('quantityInput');
+    const stockInfo = document.getElementById('stockInfo');
+    
+    if (select.value) {
+        const option = select.options[select.selectedIndex];
+        const currentStock = parseInt(option.dataset.stock);
+        const quantity = parseInt(quantityInput.value) || 0;
+        const newStock = currentStock + quantity;
+        
+        document.getElementById('currentStock').textContent = currentStock;
+        document.getElementById('newStock').textContent = newStock;
+        stockInfo.style.display = 'block';
+    } else {
+        stockInfo.style.display = 'none';
+    }
+}
+
+// Load transaction history
+async function loadHistory() {
+    try {
+        const response = await fetch('/api/stock/transactions?type=Stock In&limit=20');
+        const data = await response.json();
+        
+        const tbody = document.getElementById('historyList');
+        
+        if (data.success && data.transactions.length > 0) {
+            tbody.innerHTML = data.transactions.map(t => `
+                <tr>
+                    <td><small>${new Date(t.TransactionDate).toLocaleString()}</small></td>
+                    <td><strong>${t.ProductName}</strong><br><small class="text-muted">${t.SKU}</small></td>
+                    <td><span class="badge bg-success">+${t.Quantity}</span></td>
+                    <td>${t.PreviousStock} → ${t.NewStock}</td>
+                    <td><small>${t.Username}</small></td>
+                    <td><small>${t.Notes || '-'}</small></td>
+                </tr>
+            `).join('');
+        } else {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No recent transactions</td></tr>';
+        }
+    } catch (error) {
+        console.error('Error loading history:', error);
+        document.getElementById('historyList').innerHTML = '<tr><td colspan="6" class="text-center text-danger">Error loading transactions</td></tr>';
+    }
+}
+
+// Load history on page load
+document.addEventListener('DOMContentLoaded', loadHistory);
+
+document.getElementById('stockInForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const select = document.getElementById('productSelect');
+    const quantity = parseInt(document.getElementById('quantityInput').value);
+    const notes = document.getElementById('notesInput').value;
+    
+    if (!select.value) {
+        alert('Please select a product');
+        return;
+    }
+    
+    const option = select.options[select.selectedIndex];
+    const productId = parseInt(select.value);
+    const productName = option.dataset.name;
+    const currentStock = parseInt(option.dataset.stock);
+    
+    const submitBtn = this.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+    
+    try {
+        const response = await fetch('/api/stock/add', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                product_id: productId,
+                quantity: quantity,
+                notes: notes
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            // Update modal with details
+            document.getElementById('modalProductName').textContent = productName;
+            document.getElementById('modalQuantity').textContent = quantity;
+            document.getElementById('modalOldStock').textContent = currentStock;
+            document.getElementById('modalNewStock').textContent = currentStock + quantity;
+            
+            // Show success modal
+            const modal = new bootstrap.Modal(document.getElementById('successModal'));
+            modal.show();
+            
+        } else {
+            alert('Error: ' + result.message);
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-check"></i> Add Stock';
+        }
+    } catch (error) {
+        alert('Error adding stock: ' + error.message);
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fas fa-check"></i> Add Stock';
+    }
+});
+
+function resetForm() {
+    document.getElementById('stockInForm').reset();
+    document.getElementById('stockInfo').style.display = 'none';
+    const modal = bootstrap.Modal.getInstance(document.getElementById('successModal'));
+    modal.hide();
+    location.reload();
+}
+</script>
+{% endblock %}
